@@ -1,16 +1,33 @@
 #!/bin/bash
 
-# TODO ensure buildah debootstrap fakeroot chroot are installed
+# debootstrap is usually in /usr/sbin
+PATH="${PATH}:/usr/sbin"
+for tool in buildah debootstrap fakeroot chroot; do
+	if ! type "${tool}" >/dev/null 2>&1; then
+		echo "${tool} not found. Make sure it is installed."
+		exit 1
+	fi
+done
+if [ -n "${pkgserver}" -a -z "${keyring}" ]; then
+	echo "Custom package server set. Make sure the appropriate release key is installed."
+	echo "For Debian ports, install the package debian-ports-archive-keyring and set"
+	echo "keyring=/usr/share/keyrings/debian-ports-archive-keyring.gpg"
+fi
 
 # set to the DEBIAN distribution you want
-distribution=sid
+distribution="${distribution:-sid}"
 # set to the architecture you want (cross-build requires qemu-user-static installed)
-arch="$(dpkg --print-architecture)"
-#arch=amd64
-#arch=arm64
-#arch=i386
+arch_host="$(dpkg --print-architecture)"
+arch="${arch:-${arch_host}}"
 # set to the container tag
 tag="localhost/debian-${arch}:${distribution}"
+# set the package source
+pkg_debian=http://deb.debian.org/debian
+pkg_ports=https://deb.debian.org/debian-ports
+pkgserver="${pkgserver:-${pkg_debian}}"
+keyring_debian=/usr/share/keyrings/debian-archive-keyring.gpg
+keyring_ports=/usr/share/keyrings/debian-ports-archive-keyring.gpg
+keyring="${keyring:-${keyring_debian}}"
 
 # create a new buildah container from scratch
 container=$(buildah --arch "${arch}" from scratch)
@@ -22,7 +39,7 @@ export PATH=/usr/bin:/bin:/usr/sbin ;\
 `# mount the container's filesystem`\
 mount_point=\$(buildah mount \"${container}\") &&\
 `# install a debian minbase installation in the container's filesystem`\
-fakeroot debootstrap --variant=minbase --arch=\"${arch}\" \"${distribution}\" \"\${mount_point}\" http://deb.debian.org/debian ;\
+fakeroot debootstrap --variant=minbase --arch=\"${arch}\" --keyring=\"${keyring}\" \"${distribution}\" \"\${mount_point}\" \"${pkgserver}\" ;\
 `# unmount the container's filesystem to clean up`\
 buildah unmount \"${container}\"\
 "
