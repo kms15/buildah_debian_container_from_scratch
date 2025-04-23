@@ -1,5 +1,6 @@
 #!/bin/bash
 
+# check if we have all required tools
 # debootstrap is usually in /usr/sbin
 PATH="${PATH}:/usr/sbin"
 for tool in buildah debootstrap fakeroot chroot; do
@@ -8,26 +9,46 @@ for tool in buildah debootstrap fakeroot chroot; do
 		exit 1
 	fi
 done
-if [ -n "${pkgserver}" -a -z "${keyring}" ]; then
-	echo "Custom package server set. Make sure the appropriate release key is installed."
-	echo "For Debian ports, install the package debian-ports-archive-keyring and set"
-	echo "keyring=/usr/share/keyrings/debian-ports-archive-keyring.gpg"
-fi
 
-# set to the DEBIAN distribution you want
-distribution="${distribution:-sid}"
-# set to the architecture you want (cross-build requires qemu-user-static installed)
+# set the target architecture
 arch_host="$(dpkg --print-architecture)"
 arch="${arch:-${arch_host}}"
-# set to the container tag
-tag="localhost/debian-${arch}:${distribution}"
-# set the package source
+if [ "${arch}" != "${arch_host}" ]; then
+	echo "Cross-build requested."
+	echo "Make sure that qemu-user-static is installed if emulation is required for the target architecture."
+	echo
+fi
+
+# set options for normal Debian archs or ports
 pkg_debian=http://deb.debian.org/debian
 pkg_ports=https://deb.debian.org/debian-ports
-pkgserver="${pkgserver:-${pkg_debian}}"
 keyring_debian=/usr/share/keyrings/debian-archive-keyring.gpg
 keyring_ports=/usr/share/keyrings/debian-ports-archive-keyring.gpg
-keyring="${keyring:-${keyring_debian}}"
+case "${arch}" in
+	amd64|i386|armel|arm64|s390x|ppcel)
+		pkgserver="${pkgserver:-${pkg_debian}}"
+		keyring="${keyring:-${keyring_debian}}"
+		;;
+	armhf|ppc64|sparc64|powerpc|sh4)
+		echo "Debian ports architecture requested."
+		echo "Make sure that the debian-ports-archive-keyring package is installed on the host."
+		echo
+		pkgserver="${pkgserver:-${pkg_ports}}"
+		keyring="${keyring:-${keyring_ports}}"
+		extrapkgs=debian-ports-archive-keyring
+		;;
+	*)
+		echo "Unknown target architecture requested"
+		echo "You must specify a package server and a keyring, or installation will fail."
+		echo "Set pkgserver=<URL> and keyring=</path/to/keyring.gpg>"
+		echo
+		;;
+esac
+
+# set the Debian distribution
+distribution="${distribution:-sid}"
+# set the container tag
+tag="localhost/debian-${arch}:${distribution}"
 
 # create a new buildah container from scratch
 container=$(buildah --arch "${arch}" from scratch)
@@ -39,10 +60,21 @@ export PATH=/usr/bin:/bin:/usr/sbin ;\
 `# mount the container's filesystem`\
 mount_point=\$(buildah mount \"${container}\") &&\
 `# install a debian minbase installation in the container's filesystem`\
-fakeroot debootstrap --variant=minbase --arch=\"${arch}\" --keyring=\"${keyring}\" \"${distribution}\" \"\${mount_point}\" \"${pkgserver}\" ;\
+fakeroot debootstrap \
+	--variant=minbase \
+	--arch=\"${arch}\" \
+	--keyring=\"${keyring}\" \
+	--include=\"${extrapkgs}\" \
+	\"${distribution}\" \
+	\"\${mount_point}\" \
+	\"${pkgserver}\" \
+	;\
 `# unmount the container's filesystem to clean up`\
 buildah unmount \"${container}\"\
 "
+
+# set the entrypoint, or we'll get errors from the OCI runtime on startup
+buildah config --entrypoint "/bin/bash" "${container}"
 
 # create an image from this container
 buildah commit "${container}" "${tag}"
