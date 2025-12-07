@@ -15,7 +15,7 @@ arch_host="$(dpkg --print-architecture)"
 arch="${arch:-${arch_host}}"
 if [ "${arch}" != "${arch_host}" ]; then
 	echo "Cross-build requested."
-	echo "Make sure that qemu-user-static is installed if emulation is required for the target architecture."
+	echo "Make sure that qemu-user is installed if emulation is required for the target architecture."
 	echo
 fi
 
