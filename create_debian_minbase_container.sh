@@ -25,11 +25,11 @@ pkg_ports=https://deb.debian.org/debian-ports
 keyring_debian=/usr/share/keyrings/debian-archive-keyring.gpg
 keyring_ports=/usr/share/keyrings/debian-ports-archive-keyring.gpg
 case "${arch}" in
-	amd64|i386|armel|arm64|s390x|ppcel)
+	amd64|arm64|armhf|i386|ppc64el|riscv64|s390x)
 		pkgserver="${pkgserver:-${pkg_debian}}"
 		keyring="${keyring:-${keyring_debian}}"
 		;;
-	armhf|ppc64|sparc64|powerpc|sh4)
+	alpha|hppa|hurd-amd64|hurd-i386|loong64|m68k|powerpc|ppc64|sh4|sparc64|x32)
 		echo "Debian ports architecture requested."
 		echo "Make sure that the debian-ports-archive-keyring package is installed on the host."
 		echo
