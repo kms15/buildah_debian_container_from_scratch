@@ -35,7 +35,7 @@ case "${arch}" in
 		echo
 		pkgserver="${pkgserver:-${pkg_ports}}"
 		keyring="${keyring:-${keyring_ports}}"
-		extrapkgs=debian-ports-archive-keyring
+		extrainclude="--include=debian-ports-archive-keyring"
 		;;
 	*)
 		echo "Unknown target architecture requested"
@@ -64,7 +64,7 @@ fakeroot debootstrap \
 	--variant=minbase \
 	--arch=\"${arch}\" \
 	--keyring=\"${keyring}\" \
-	--include=\"${extrapkgs}\" \
+	${extrainclude} \
 	\"${distribution}\" \
 	\"\${mount_point}\" \
 	\"${pkgserver}\" \
